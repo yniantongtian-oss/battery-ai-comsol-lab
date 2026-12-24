@@ -11,6 +11,7 @@ from typing import Any
 
 from . import __version__
 from .config import detect_config_kind, validate_config_file
+from .cross_validation import DEFAULT_SIGNALS, compare_result_tables
 from .data_io import read_timeseries, validate_timeseries
 from .schema import load_yaml
 
@@ -177,6 +178,40 @@ def _cmd_validate_data(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_compare(args: argparse.Namespace) -> int:
+    try:
+        if (
+            args.out
+            and args.out.exists()
+            and any(args.out.samefile(path) for path in (args.reference, args.candidate))
+        ):
+            raise ValueError("--out must differ from both input files")
+        report = compare_result_tables(
+            read_timeseries(args.reference),
+            read_timeseries(args.candidate),
+            signals=args.signals,
+            max_gap_s=args.max_gap_s,
+        )
+        payload = json.dumps(report, indent=2, sort_keys=True, allow_nan=False)
+        if args.out:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(payload + "\n", encoding="utf-8")
+            print(args.out)
+        else:
+            print(payload)
+    except (OSError, ValueError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+    if args.require_all:
+        failed = False
+        for name, result in report["signals"].items():
+            if result["status"] != "ok":
+                failed = True
+                print(f"ERROR: {name}: {result['status']}", file=sys.stderr)
+        return int(failed)
+    return 0
+
+
 def _cmd_doctor(args: argparse.Namespace) -> int:
     report = doctor_report()
     if getattr(args, "json", False):
@@ -284,6 +319,17 @@ def build_parser() -> argparse.ArgumentParser:
     vd = sub.add_parser("validate-data", help="validate canonical timeseries CSV")
     vd.add_argument("path")
     vd.set_defaults(func=_cmd_validate_data)
+
+    compare = sub.add_parser("compare", help="compare time series on a common time grid")
+    compare.add_argument("--reference", type=Path, required=True, help="reference CSV")
+    compare.add_argument("--candidate", type=Path, required=True, help="candidate CSV")
+    compare.add_argument("--signals", nargs="+", default=DEFAULT_SIGNALS, help="columns to score")
+    compare.add_argument("--max-gap-s", type=float, help="maximum interpolation interval (s)")
+    compare.add_argument("--out", type=Path, help="write JSON to this path instead of stdout")
+    compare.add_argument(
+        "--require-all", action="store_true", help="fail if any requested signal cannot be scored"
+    )
+    compare.set_defaults(func=_cmd_compare)
 
     run_spec = sub.add_parser("run-spec", help="run a simulation or benchmark from a YAML spec")
     run_spec.add_argument("--spec", required=True)

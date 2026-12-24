@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Add `battery-lab compare` with JSON output, an optional interpolation gap limit and a flag to require all requested signals.
+- Exclude extrapolated endpoints from cross-validation and preserve numeric strings when combining duplicate timestamps. Report the actual scored span and interpolated sample count per signal.
+- Check the bytes of available and validated target-cell evidence against the declared SHA-256 when a root directory is supplied.
+
 ## 0.2.0 - 2026-10-22
 
 - Require PyBaMM 26.10.1, NumPy 2, and current scientific-Python floors. COMSOL stays optional through MPh 1.4.

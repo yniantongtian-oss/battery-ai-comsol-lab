@@ -239,13 +239,24 @@ Validate the Phase-B target definition with:
 python scripts/validate_target_cell.py configs/target_cell_lgm50_reference.yaml --root .
 ```
 
+For evidence marked `available` or `validated`, the validator checks the file's bytes against its recorded SHA-256 digest. Relative paths resolve under `--root`. Items marked `required` can remain empty. A matching digest verifies file integrity only. Experimental acceptance thresholds still need independent justification.
+
 For Phase C, the human-readable 3D model contract is in `comsol/model_cards/lgm50_3d_electrothermal_v0.md`. A local COMSOL installation can execute a matching `.mph` through `comsol/scripts/run_lgm50_3d.py`; CI does **not** claim a COMSOL solve when the licensed runtime is absent.
 
-After exporting a COMSOL time series, compare it with PyBaMM or experiment data using:
+### Compare two CSV exports
+
+Use `battery-lab compare` with matched protocols, a shared time origin (`time_s` in seconds), and matching signal units. The command works with the base installation. For example, compare a COMSOL export with a PyBaMM run and save a JSON report.
 
 ```bash
-python scripts/cross_validate_pybamm_comsol.py \\
-  --reference runs/lgm50_baseline/timeseries.csv \\
-  --candidate comsol/exports/lgm50_3d_electrothermal_v0.csv \\
+battery-lab compare \
+  --reference runs/lgm50_baseline/timeseries.csv \
+  --candidate comsol/exports/lgm50_3d_electrothermal_v0.csv \
+  --signals voltage_V temperature_K \
   --out runs/cross_validation/lgm50_3d_report.json
 ```
+
+Omit `--out` to print JSON. The original `scripts/cross_validate_pybamm_comsol.py` entry point uses the same implementation.
+
+- Each signal is scored on finite reference observations inside its own finite candidate time span. Duplicate timestamps are averaged per signal. The report includes RMSE, MAE, maximum absolute error, sample count, number of interpolated samples and first/last scored times.
+- By default, linear interpolation can bridge internal gaps. Use `--max-gap-s 5`, for example, to skip interpolations between finite candidate observations more than five seconds apart. Exact matches still count. Choose the limit to suit the data acquisition rate.
+- Missing columns and fewer than two usable matches produce `missing` and `insufficient_finite_data`, respectively. Add `--require-all` to return a nonzero exit code after writing the report if any requested signal cannot be scored. This flag checks data availability only.
